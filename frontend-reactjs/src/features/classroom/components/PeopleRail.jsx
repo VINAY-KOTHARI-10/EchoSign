@@ -1,15 +1,16 @@
 // Who is in the class, and who has a hand up. Raised hands come first (in order) with a Lower button for the teacher.
 import { memo, useState } from 'react';
-import { Hand, Mic, Users } from 'lucide-react';
+import { Hand, Mic, Users, Video } from 'lucide-react';
 
 const ROLE_TEXT = { HOST: 'Teacher', CAPTIONER: 'Captioner', STUDENT: 'Student' };
 const PALETTE = [['#ede6ff', '#4b2cd6'], ['#dbeafe', '#1d4ed8'], ['#fce7f3', '#be185d'], ['#dcfce7', '#15803d'], ['#fef3c7', '#92400e'], ['#e0f2fe', '#0369a1']];
 const colourOf = (name = '') => PALETTE[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
 
-function PeopleRail({ participants, hands, speakingKey, meId, canModerate, live, captionsActive, onLower }) {
+function PeopleRail({ participants, hands, speakingKey, meId, canModerate, live, captionsActive, onLower, camKey }) {
   const [all, setAll] = useState(false);
   const speaking = new Set(speakingKey ? speakingKey.split(',') : []);
   const handIds = new Set(hands.map((h) => h.userId));
+  const camIds = new Set(camKey ? camKey.split(',') : []);
   const sorted = [...participants].sort((a, b) => (a.role === 'HOST' ? -1 : 0) - (b.role === 'HOST' ? -1 : 0));
   const shown = all ? sorted : sorted.slice(0, 6);
   const students = participants.filter((p) => p.role !== 'HOST').length;
@@ -48,6 +49,7 @@ function PeopleRail({ participants, hands, speakingKey, meId, canModerate, live,
                   <span className="part-name">{p.username}{p.userId === meId && ' (you)'}</span>
                   <span className="part-role">{ROLE_TEXT[p.role] || 'Student'}</span>
                 </span>
+                {camIds.has(p.userId) && <span className="part-icon" title="Camera shared with you" role="img" aria-label="Camera shared"><Video size={18} /></span>}
                 {handIds.has(p.userId) ? <span className="part-icon" title="Hand raised" role="img" aria-label="Hand raised"><Hand size={18} /></span>
                   : speaking.has(p.userId) ? <span className="part-icon" title="Speaking" role="img" aria-label="Speaking"><Mic size={18} /></span> : null}
               </li>

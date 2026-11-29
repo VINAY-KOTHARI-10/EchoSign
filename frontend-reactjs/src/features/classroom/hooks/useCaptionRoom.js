@@ -22,6 +22,10 @@ export default function useCaptionRoom(code, { userId, onIncoming, onNotice } = 
   const [interim, setInterim] = useState(null);
   const [hands, setHands] = useState([]);
   const [participants, setParticipants] = useState([]);
+  const [cams, setCams] = useState([]);              // students who are sharing their camera right now
+  const [canViewCams, setCanViewCams] = useState(false);
+  const [iceServers, setIceServers] = useState([]);
+  const camSignalRef = useRef(null);                  // set by useClassCameras: gets the connection messages for camera video
   const lastSpeech = useRef({});
   const [, setTick] = useState(0);
   const [count, setCount] = useState(0);
@@ -142,6 +146,7 @@ export default function useCaptionRoom(code, { userId, onIncoming, onNotice } = 
         joinedRef.current = true;
         setConnection('online');
         setCount(res.count); setHands(res.hands || []); setParticipants(res.participants || []);
+        setCams(res.cams || []); setCanViewCams(Boolean(res.canViewCams)); setIceServers(res.iceServers || []);
         setMeta((m) => ({ ...m, isHost: res.isHost, role: res.role || m.role, canModerate: res.canModerate }));
         // Catch up on anything said while we were away.
         if (res.resync) {
@@ -171,6 +176,8 @@ export default function useCaptionRoom(code, { userId, onIncoming, onNotice } = 
     socket.on('class:interim', (i) => { if (i.source === 'SPEECH') lastSpeech.current[i.speakerId] = Date.now(); setInterim(i); });
     socket.on('class:participants', setParticipants);
     socket.on('class:hands', setHands);
+    socket.on('class:cams', setCams);
+    socket.on('class:cam:signal', (m) => camSignalRef.current?.(m));
     socket.on('class:caption', (cap) => {
       if (cap.source === 'SPEECH' && cap.speakerId) lastSpeech.current[cap.speakerId] = Date.now();
       merge([cap]);
@@ -226,5 +233,6 @@ export default function useCaptionRoom(code, { userId, onIncoming, onNotice } = 
     retryCaption, discardCaption, clearFailedCaptions,
     connected: connection === 'online', ended, setEnded, error, refreshMeta,
     live, sendCaption, sendInterim, raiseHand, lowerHand,
+    socketRef, camSignalRef, cams, canViewCams, iceServers,
   };
 }

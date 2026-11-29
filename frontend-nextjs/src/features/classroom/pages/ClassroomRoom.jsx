@@ -6,6 +6,7 @@ import { langBcp, langName } from '@/lib';
 import { useLanguages } from '@/lib/languages';
 import { alertReason } from '@/lib/captions';
 import useCaptionRoom from '@/features/classroom/hooks/useCaptionRoom';
+import useClassCameras from '@/features/classroom/hooks/useClassCameras';
 import useDisplayPrefs, { FONTS, THEMES } from '@/hooks/useDisplayPrefs';
 import usePacedCaptions from '@/features/classroom/hooks/usePacedCaptions';
 import useRecorder from '@/hooks/useRecorder';
@@ -16,7 +17,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useUiPrefs } from '@/hooks/useUiPrefs';
 import AskPanel from '@/features/classroom/components/AskPanel';
+import CameraShare from '@/features/classroom/components/CameraShare';
 import CaptionStage from '@/features/classroom/components/CaptionStage';
+import StageCams from '@/features/classroom/components/StageCams';
 import DisplayPanel from '@/features/classroom/components/DisplayPanel';
 import InsightsPanel from '@/features/classroom/components/InsightsPanel';
 import ControlDock from '@/features/classroom/components/ControlDock';
@@ -88,6 +91,12 @@ export default function ClassroomRoom() {
     if (name) updatePrefs({ translateTo: name });
   }, [room?.language, user.profile?.nativeLanguage, updatePrefs]);
   const customGestures = room?.customGestures || [];
+
+  // Student cameras: students may share theirs; only the teacher and administrators receive them.
+  const camsApi = useClassCameras({ code, socketRef: rm.socketRef, cams: rm.cams, canView: rm.canViewCams, iceServers: rm.iceServers, userId: user.id, live });
+  rm.camSignalRef.current = camsApi.onSignal;
+  const camNames = useMemo(() => Object.fromEntries((rm.cams || []).map((c) => [c.userId, c.username])), [rm.cams]);
+  const camKey = rm.canViewCams ? (rm.cams || []).map((c) => c.userId).join(',') : '';
 
   const paced = usePacedCaptions(captions, prefs.paceWpm, Boolean(room));
   const { translations, statusOf: translationStatus, summary: translationSummary, error: translationError, retry: retryTranslation } = useTranslation(code, captions, prefs.translateTo);
@@ -360,6 +369,7 @@ export default function ClassroomRoom() {
                   canEdit={canEditCaption} onEdit={onEdit} focusId={focusId}
                   emptyText={ended ? 'No captions were recorded.' : 'Captions appear here as soon as someone speaks, signs or types.'}
                 />
+                <StageCams viewers={camsApi.streams} names={camNames} self={isFull && cameraOn ? sign.videoRef.current?.srcObject || null : null} selfHint={sign.current ? (sign.current.letter || sign.current.phrase || '') : ''} />
               </div>
             </section>
 
@@ -381,8 +391,9 @@ export default function ClassroomRoom() {
           <aside className="room-rail" aria-label="Class details">
             <PeopleRail
               participants={rm.participants} hands={rm.hands} speakingKey={speakingKey} meId={user.id}
-              canModerate={meta.canModerate} live={live} captionsActive={rm.captionsActive || speechOn} onLower={rm.lowerHand}
+              canModerate={meta.canModerate} live={live} captionsActive={rm.captionsActive || speechOn} onLower={rm.lowerHand} camKey={camKey}
             />
+            {!rm.canViewCams && <CameraShare sharing={camsApi.sharing} onStart={camsApi.startShare} onStop={camsApi.stopShare} error={camsApi.error} live={live} />}
             <SignCamera
               sign={sign} signMode={signMode} setSignMode={setSignMode} word={word} setWord={setWord}
               autoSend={autoSend} setAutoSend={setAutoSend} sendWord={sendWord} live={live} paused={paused} onOpenGuide={openGuide}

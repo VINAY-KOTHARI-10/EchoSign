@@ -37,7 +37,7 @@ const { PresenceRegistry } = require('./presenceRegistry');
 const codeGuess = require('../utils/codeGuess');
 const { canInClass, classRoleFor } = require('../config/permissions');
 const { mustWait } = require('../utils/classTiming');
-const { MeetRooms, attachMeet } = require('./meetManager');
+const { MeetRooms, attachMeet, iceServersFromEnv } = require('./meetManager');
 
 const CAPTION_SOURCES = ['SPEECH', 'SIGN', 'TEXT'];
 const MAX_MISSED = 500;
@@ -49,6 +49,8 @@ const limiters = {
   chat: new RateLimiterMemory({ keyPrefix: 'sock_chat', points: 12, duration: 10 }),
   hand: new RateLimiterMemory({ keyPrefix: 'sock_hand', points: 12, duration: 10 }),
   join: new RateLimiterMemory({ keyPrefix: 'sock_join', points: 20, duration: 60 }),
+  camShare: new RateLimiterMemory({ keyPrefix: 'sock_camshare', points: 10, duration: 10 }),
+  camSignal: new RateLimiterMemory({ keyPrefix: 'sock_camsignal', points: 200, duration: 10 }), // offers, answers and many ICE candidates
 };
 const allow = async (name, userId) => {
   try { await limiters[name].consume(String(userId)); return true; } catch { return false; }
@@ -60,6 +62,25 @@ const cleanCode = (v) => { const c = String(v || '').trim().toUpperCase(); retur
 const cleanText = (v, max = 500) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 const cleanClientId = (v) => { const s = String(v || ''); return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : null; };
 const safeAck = (ack) => (typeof ack === 'function' ? ack : () => {});
+
+// ── Student cameras ──────────────────────────────────────────────────────────
+// A student can choose to share their camera. Only the class's teacher (host) and administrators can ever see it: the video goes
+// straight from the student's device to theirs (WebRTC), and this server only keeps the list of who is sharing and passes the
+// connection messages, and only between a sharing student and someone allowed to view.
+const camShares = new Map(); // classroomId -> Map(userId -> username)
+const camListOf = (classroomId) => [...(camShares.get(classroomId) || new Map())].map(([userId, username]) => ({ userId, username }));
+function setCamShare(classroomId, user, on) {
+  const map = camShares.get(classroomId) || new Map();
+  const has = map.has(user.id);
+  if (on && !has) { map.set(user.id, user.username); camShares.set(classroomId, map); return true; }
+  if (!on && has) { map.delete(user.id); if (map.size) camShares.set(classroomId, map); else camShares.delete(classroomId); return true; }
+  return false;
+}
+const MAX_CAM_SIGNAL_BYTES = 16 * 1024;
+const camIceServers = () => {
+  const fromEnv = iceServersFromEnv();
+  return fromEnv.length ? fromEnv : [{ urls: 'stun:stun.l.google.com:19302' }]; // lets devices on different networks find each other
+};
 
 // ── Raised hands per classroom id (only matters while the class is live) ─────
 const handQueues = new Map();
@@ -118,6 +139,13 @@ function initSocket(httpServer) {
     io.to(`class:${classroom.id}`).emit('class:participants', await participantsOf(classroom));
   });
   const broadcastHands = (classroomId) => io.to(`class:${classroomId}`).emit('class:hands', handsOf(classroomId));
+  // Who is sharing a camera goes only to the people who can see those cameras (the teacher and administrators), not to other students.
+  const broadcastCams = async (classroom) => {
+    const list = camListOf(classroom.id);
+    for (const s of await io.in(`class:${classroom.id}`).fetchSockets()) {
+      if (s.user && classRoleFor(classroom, s.user) === 'HOST') s.emit('class:cams', list);
+    }
+  };
 
   // ── Attendance helpers ─────────────────────────────────────────────────────
   const addSeconds = (classroomId, userId, seconds, extra = {}) => prisma.classroomMember.updateMany({
@@ -197,6 +225,7 @@ function initSocket(httpServer) {
     });
 
     // Host, site admin, or a CAPTIONER may correct captions and lower hands.
+    const canViewCams = (classroom) => classRoleFor(classroom, user) === 'HOST'; // the class's teacher, or any administrator
     const isModerator = async (classroom) => {
       if (classRoleFor(classroom, user) === 'HOST') return true;
       const member = await prisma.classroomMember.findUnique({
@@ -328,6 +357,7 @@ function initSocket(httpServer) {
         reply({
           ok: true, count: registry.count(classroom.id), isHost: classroom.hostId === user.id, role: memberRole(classroom, participants),
           canModerate: await isModerator(classroom), hands: handsOf(classroom.id), participants, missed, resync,
+          canViewCams: canViewCams(classroom), cams: canViewCams(classroom) ? camListOf(classroom.id) : [], iceServers: camIceServers(),
         });
       } catch (err) {
         logger.error(`Socket class:join error: ${err.message}`);
@@ -345,6 +375,7 @@ function initSocket(httpServer) {
         // The person's final device left: count the time, note the departure, drop their raised hand.
         await addSeconds(classroom.id, user.id, seconds, { lastLeftAt: new Date() });
         if (setHand(classroom.id, user, false)) broadcastHands(classroom.id);
+        if (setCamShare(classroom.id, user, false)) broadcastCams(classroom);
         scheduleRoomUpdate(classroom);
       }
     };
@@ -399,6 +430,29 @@ function initSocket(httpServer) {
       const classroom = joinedRoom(payload);
       if (!classroom || !(await allow('hand', user.id))) return;
       if (setHand(classroom.id, user, Boolean(payload.raised))) broadcastHands(classroom.id);
+    });
+    // A student switches sharing their camera with the teacher on or off.
+    socket.on('class:cam:share', async (payload) => {
+      const classroom = joinedRoom(payload);
+      if (!classroom || canViewCams(classroom) || !(await allow('camShare', user.id))) return; // viewers do not share
+      if (setCamShare(classroom.id, user, Boolean(payload.on))) broadcastCams(classroom);
+    });
+    // Connection messages for the camera video. Allowed only between a viewer (teacher or admin) and a student who is sharing.
+    socket.on('class:cam:signal', async (payload) => {
+      try {
+        const classroom = joinedRoom(payload);
+        if (!classroom || !isObj(payload.data) || typeof payload.to !== 'string' || !(await allow('camSignal', user.id))) return;
+        if (Buffer.byteLength(JSON.stringify(payload.data)) > MAX_CAM_SIGNAL_BYTES) return;
+        const sharing = camShares.get(classroom.id) || new Map();
+        const to = payload.to.slice(0, 64);
+        let allowed = false;
+        if (canViewCams(classroom)) allowed = sharing.has(to);                 // a viewer calls a sharing student
+        else if (sharing.has(user.id)) {                                        // a sharing student answers a viewer
+          const other = to === classroom.hostId ? { id: to } : await prisma.user.findUnique({ where: { id: to }, select: { id: true, role: true } });
+          allowed = Boolean(other) && classRoleFor(classroom, other) === 'HOST';
+        }
+        if (allowed) io.to(`user:${to}`).emit('class:cam:signal', { code: classroom.code, from: user.id, data: payload.data });
+      } catch (err) { logger.warn(`class:cam:signal failed: ${err.message}`); }
     });
     socket.on('class:hand:lower', async (payload) => {
       const classroom = joinedRoom(payload);
