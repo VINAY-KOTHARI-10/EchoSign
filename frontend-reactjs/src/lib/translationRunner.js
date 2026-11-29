@@ -10,7 +10,9 @@ export class TranslationRunner {
   constructor({ translate, store, schedule = setTimeout, cancel = clearTimeout, now = Date.now, onChange = () => {} }) {
     this.translate = translate;
     this.store = store || new TranslationStore();
-    this.schedule = schedule; this.cancel = cancel; this.now = now; this.onChange = onChange;
+    // Wrapped, not stored directly: the browser's setTimeout throws "Illegal invocation" when it is called as a method of this object,
+    // which crashed the whole page as soon as a translation language was chosen.
+    this.schedule = (fn, ms) => schedule(fn, ms); this.cancel = (t) => cancel(t); this.now = () => now(); this.onChange = onChange;
     this.code = null; this.target = ''; this.captions = [];
     this.inFlight = false; this.epoch = 0; this.timer = null; this.requests = 0;
   }

@@ -3,14 +3,14 @@
 
 const { prisma } = require('../config/postgres');
 const { AppError } = require('../middleware/errorMiddleware');
-const { chatRooms, isChatRoom } = require('../config/chatRooms');
+const { chatRooms, canAccessRoom, visibleTo } = require('../config/chatRooms');
 const { MESSAGE_INCLUDE, shapeMessage } = require('../utils/chatShape');
 const { checkAttachment, cleanFileName, asciiName } = require('../utils/chatAttachment');
 
 const getMessages = async (req, res, next) => {
   try {
     const { roomId = 'global' } = req.query;
-    if (!(await isChatRoom(roomId))) throw new AppError('Unknown chat room', 404);
+    if (!(await canAccessRoom(req.user, roomId))) throw new AppError('Unknown chat room', 404);
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
 
@@ -47,7 +47,7 @@ const validReplyTarget = async (replyToId, roomId) => {
 const sendMessage = async (req, res, next) => {
   try {
     const { roomId = 'global' } = req.body;
-    if (!(await isChatRoom(roomId))) throw new AppError('Unknown chat room', 404);
+    if (!(await canAccessRoom(req.user, roomId))) throw new AppError('Unknown chat room', 404);
     const content = String(req.body.content || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
     if (!content) throw new AppError('Message content required', 400);
     const type = 'TEXT'; // clients cannot post SYSTEM or AUDIO messages
@@ -76,7 +76,8 @@ const sendMessage = async (req, res, next) => {
 const getRooms = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const rooms = await chatRooms();
+    const me = await prisma.userProfile.findUnique({ where: { userId }, select: { targetLanguages: true, teachingLanguages: true } });
+    const rooms = visibleTo(await chatRooms(), req.user, me?.teachingLanguages);
     const ids = rooms.map((r) => r.id);
 
     const reads = await prisma.chatRoomRead.findMany({ where: { userId } });
@@ -89,7 +90,7 @@ const getRooms = async (req, res, next) => {
     }
 
     // Three queries for every room together: unread counts, the newest message of each room, and the teachers.
-    const [unreadRows, lastIds, teachers, me] = await Promise.all([
+    const [unreadRows, lastIds, teachers] = await Promise.all([
       prisma.$queryRaw`
         SELECT m."roomId" AS "roomId", COUNT(*)::int AS "unread"
         FROM chat_messages m
@@ -98,8 +99,7 @@ const getRooms = async (req, res, next) => {
         GROUP BY m."roomId"`,
       prisma.$queryRaw`SELECT DISTINCT ON ("roomId") id FROM chat_messages WHERE "roomId" = ANY(${ids}) ORDER BY "roomId", "createdAt" DESC`,
       prisma.user.findMany({ where: { role: { in: ['TEACHER', 'ADMIN'] }, profile: { is: { NOT: { teachingLanguages: { isEmpty: true } } } } }, select: { id: true, username: true, profile: { select: { teachingLanguages: true } } }, take: 200 }),
-      prisma.userProfile.findUnique({ where: { userId }, select: { targetLanguages: true, teachingLanguages: true } }),
-    ]);
+      ]);
     const unread = new Map(unreadRows.map((r) => [r.roomId, r.unread]));
     const lastMessages = lastIds.length ? await prisma.chatMessage.findMany({ where: { id: { in: lastIds.map((x) => x.id) } }, include: MESSAGE_INCLUDE }) : [];
     const lastBy = new Map(lastMessages.map((m) => [m.roomId, shapeMessage(m)]));
@@ -125,7 +125,7 @@ const getRooms = async (req, res, next) => {
 const markRead = async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    if (!(await isChatRoom(roomId))) throw new AppError('Unknown chat room', 404);
+    if (!(await canAccessRoom(req.user, roomId))) throw new AppError('Unknown chat room', 404);
     const lastReadAt = new Date();
     await prisma.chatRoomRead.upsert({
       where: { userId_roomId: { userId: req.user.id, roomId } },
@@ -144,7 +144,7 @@ const markRead = async (req, res, next) => {
 const uploadMessage = async (req, res, next) => {
   try {
     const roomId = String(req.query.roomId || 'global');
-    if (!(await isChatRoom(roomId))) throw new AppError('Unknown chat room', 404);
+    if (!(await canAccessRoom(req.user, roomId))) throw new AppError('Unknown chat room', 404);
     const verdict = checkAttachment(req.body, req.headers['content-type']);
     if (!verdict.ok) throw new AppError(verdict.message, verdict.status);
     const caption = String(req.query.caption || '').replace(/\s+/g, ' ').trim().slice(0, 500);
@@ -168,7 +168,7 @@ const uploadMessage = async (req, res, next) => {
 const downloadAttachment = async (req, res, next) => {
   try {
     const file = await prisma.chatAttachment.findUnique({ where: { id: String(req.params.id) }, include: { message: { select: { roomId: true, deletedAt: true } } } });
-    if (!file || file.message.deletedAt || !(await isChatRoom(file.message.roomId))) throw new AppError('File not found', 404);
+    if (!file || file.message.deletedAt || !(await canAccessRoom(req.user, file.message.roomId))) throw new AppError('File not found', 404);
     const image = file.mime.startsWith('image/');
     res.set({
       'Content-Type': file.mime,

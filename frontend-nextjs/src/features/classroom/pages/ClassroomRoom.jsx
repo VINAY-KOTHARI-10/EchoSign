@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Bell, CalendarClock, Copy, Download, HelpCircle, Maximize2, Mic, MicOff, Pause, Play, RefreshCw, Share2, Square, WifiOff } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarClock, Camera, Copy, Hand, HelpCircle, Languages, Maximize2, Mic, Minimize2, Settings2, Share2, Square, WifiOff } from 'lucide-react';
 import * as api from '@/services';
 import { langBcp, langName } from '@/lib';
 import { useLanguages } from '@/lib/languages';
@@ -18,14 +18,14 @@ import { useUiPrefs } from '@/hooks/useUiPrefs';
 import AskPanel from '@/features/classroom/components/AskPanel';
 import CaptionStage from '@/features/classroom/components/CaptionStage';
 import DisplayPanel from '@/features/classroom/components/DisplayPanel';
-import HandPanel from '@/features/classroom/components/HandPanel';
 import InsightsPanel from '@/features/classroom/components/InsightsPanel';
-import { ClassOverview, Participants } from '@/features/classroom/components/RailPanels';
+import ControlDock from '@/features/classroom/components/ControlDock';
+import PeopleRail from '@/features/classroom/components/PeopleRail';
 import SettingsPanel from '@/features/classroom/components/SettingsPanel';
-import { SignCamera, SignGuide, SignPreview } from '@/features/classroom/components/SignPanel';
+import { SignCamera, SignGuide } from '@/features/classroom/components/SignPanel';
 import SummaryPanel from '@/features/classroom/components/SummaryPanel';
 import TranscriptPanel from '@/features/classroom/components/TranscriptPanel';
-import TypePanel from '@/features/classroom/components/TypePanel';
+import TypeBar from '@/features/classroom/components/TypeBar';
 import { LoadingState, Modal, StatusBadge, TabPanel, Tabs, useConfirm } from '@/components/app/ui';
 
 const AUTO_SEND_MS = 3500;
@@ -41,7 +41,7 @@ export default function ClassroomRoom() {
   const toast = useToast();
   const confirm = useConfirm();
   const navigate = useNavigate();
-  const stageRef = useRef(null);
+  const mainRef = useRef(null); // the caption stage, its controls and the typing bar: this is what goes full screen
 
   const [prefs, updatePrefs, resetPrefs] = useDisplayPrefs();
   const [tab, setTab] = useState('live');
@@ -49,6 +49,9 @@ export default function ClassroomRoom() {
   const [alertInfo, setAlertInfo] = useState(null);
   const [paused, setPaused] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [isFull, setIsFull] = useState(false);
   const resumeRef = useRef({ mic: false, cam: false });
   const { ui } = useUiPrefs();
   const [announcement, setAnnouncement] = useState(''); // read out by screen readers when the preference is on
@@ -122,7 +125,7 @@ export default function ClassroomRoom() {
     if (!word.trim()) return;
     rm.sendCaption(sentenceCase(word), 'SIGN');
     setWord('');
-  }, [word, rm]);
+  }, [word, rm.sendCaption]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!autoSend || !word.trim()) return undefined;
     const t = setTimeout(sendWord, AUTO_SEND_MS);
@@ -149,11 +152,26 @@ export default function ClassroomRoom() {
   const copy = async (text, msg) => {
     try { await navigator.clipboard.writeText(text); toast(msg, 'success'); } catch { toast(text, 'info'); }
   };
+  useEffect(() => {
+    const on = () => setIsFull(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  // Full screen shows the captions together with their controls, so nothing needed during class is hidden.
   const fullscreen = () => {
-    const el = stageRef.current;
+    const el = mainRef.current;
     if (!el) return;
     if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen?.().catch(() => toast('Full screen is not available here', 'error'));
   };
+  const startCaptioning = () => { setPaused(false); speech.start(); };
+  const cameraOn = sign.status === 'running' || sign.status === 'loading';
+  const toggleCamera = () => { if (cameraOn) sign.stop(); else { setPaused(false); sign.start(); } };
+  const myHandPosition = rm.hands.findIndex((h) => h.userId === user.id);
+  const toggleHand = () => rm.raiseHand(myHandPosition < 0);
+  const shareLink = () => copy(`${window.location.origin}/classroom/${code}`, 'Join link copied');
+  const sendTyped = useCallback((t) => rm.sendCaption(t, 'TEXT'), [rm.sendCaption]); // eslint-disable-line react-hooks/exhaustive-deps
+  const canEditCaption = useCallback((c) => meta.canModerate || c.speakerId === user.id, [meta.canModerate, user.id]);
+  const openGuide = useCallback(() => setGuideOpen(true), []);
 
   const endClass = async () => {
     const ok = await confirm({ title: 'End this class?', body: 'Captioning stops for everyone. The transcript stays available and you can reopen the class later.', confirmLabel: 'End class', danger: true });
@@ -175,10 +193,10 @@ export default function ClassroomRoom() {
     }
   };
 
-  const onEdit = async (id, text) => {
+  const onEdit = useCallback(async (id, text) => {
     const res = await api.classrooms.editCaption(code, id, text);
     rm.replaceCaption(res.data.caption);
-  };
+  }, [code, rm.replaceCaption]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveGestures = async (list) => {
     const res = await api.classrooms.update(code, { customGestures: list });
@@ -219,13 +237,10 @@ export default function ClassroomRoom() {
   const signCurrent = sign.current;
   const mic = !speech.supported ? { tone: 'off', text: 'Not supported' } : paused ? { tone: 'warn', text: 'Paused' }
     : speech.error ? { tone: 'error', text: 'Unavailable' } : speechOn ? { tone: 'ok', text: 'Active' } : { tone: 'off', text: 'Off' };
-  const cam = paused ? { tone: 'warn', text: 'Paused' } : sign.status === 'error' ? { tone: 'error', text: 'Camera unavailable' }
+  const cam = paused ? { tone: 'warn', text: 'Paused' } : sign.status === 'error' ? { tone: 'error', text: 'Unavailable' }
     : sign.status === 'loading' ? { tone: 'info', text: 'Starting…' } : signOn ? { tone: 'info', text: signCurrent ? `Detected ${signCurrent.letter || signCurrent.phrase}` : 'Detecting…' } : { tone: 'off', text: 'Off' };
-  const inputs = speechOn && signOn ? ['Both Inputs Active', 'Speech + Sign → Text'] : speechOn ? ['Speech Input Active', 'Speech → Text']
-    : signOn ? ['Sign Input Active', 'Sign → Text'] : ['No inputs active', 'Start captioning or the camera'];
-  const capturing = speech.listening || sign.status === 'running' || sign.status === 'loading';
-  const speakingIds = new Set(rm.participants.filter((p) => rm.isSpeaking(p.userId)).map((p) => p.userId));
-  if (speechOn) speakingIds.add(user.id);
+    const capturing = speech.listening || sign.status === 'running' || sign.status === 'loading';
+  const speakingKey = [...new Set([...rm.participants.filter((p) => rm.isSpeaking(p.userId)).map((p) => p.userId), ...(speechOn ? [user.id] : [])])].join(',');
 
   return (
     <>
@@ -236,38 +251,38 @@ export default function ClassroomRoom() {
         </div>
       )}
 
-      <button className="btn btn-ghost btn-sm back-link" onClick={() => navigate('/classroom')}><ArrowLeft size={16} aria-hidden="true" /> All classes</button>
-
       {/* ── Header ───────────────────────────────────────────── */}
       <header className="room-head">
-        <div className="id">
+        <div className="room-id">
+          <button type="button" className="icon-btn sm" onClick={() => navigate('/classroom')} aria-label="Back to all classes"><ArrowLeft size={18} aria-hidden="true" /></button>
           <div style={{ minWidth: 0 }}>
             <h1>{room.title}</h1>
             <div className="room-meta">
-              <span className="row" style={{ gap: 6 }}><CalendarClock size={15} aria-hidden="true" /> {dateText}</span>
-              <span className="sep" aria-hidden="true">•</span>
-              <span>{scheduledSoon ? 'Starts' : 'Started'} {timeText}</span>
+              <span className="row" style={{ gap: 5 }}><CalendarClock size={14} aria-hidden="true" /> {dateText}, {timeText}</span>
               <span className="sep" aria-hidden="true">•</span>
               <span>Teacher: <b style={{ color: 'var(--ink)' }}>{room.host?.username || '—'}</b></span>
               <span className="sep" aria-hidden="true">•</span>
               <span>{langName(room.language)}</span>
-              <span className="code-pill">Class Code: <b>{room.code}</b>
-                <button onClick={() => copy(room.code, 'Class code copied')} aria-label={`Copy class code ${room.code.split('').join(' ')}`}><Copy size={15} aria-hidden="true" /></button></span>
             </div>
           </div>
         </div>
         <div className="room-actions">
+          <span className="code-pill">Code <b>{room.code}</b>
+            <button type="button" onClick={() => copy(room.code, 'Class code copied')} aria-label={`Copy class code ${room.code.split('').join(' ')}`}><Copy size={15} aria-hidden="true" /></button>
+            <button type="button" onClick={shareLink} aria-label="Copy the join link" title="Copy the join link"><Share2 size={15} aria-hidden="true" /></button></span>
           <span className={`pill-live ${live ? '' : 'off'}`} role="status">
-            {live ? <><span className="pulse-dot" aria-hidden="true" /> Live Class</> : ended ? 'Class ended' : rm.connection === 'offline' ? 'Offline' : rm.connection === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
+            {live ? <><span className="pulse-dot" aria-hidden="true" /> Live</> : ended ? 'Ended' : rm.connection === 'offline' ? 'Offline' : rm.connection === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
           </span>
           {meta.role === 'CAPTIONER' && <StatusBadge status="ok">Captioner</StatusBadge>}
-          <button className="icon-btn" onClick={showHands} aria-label={rm.hands.length ? `${rm.hands.length} raised ${rm.hands.length === 1 ? 'hand' : 'hands'}. Show` : 'No raised hands'}>
-            <Bell size={20} aria-hidden="true" />{rm.hands.length > 0 && <span className="dot-badge" aria-hidden="true" />}
-          </button>
-          <button className="icon-btn" onClick={() => setHelpOpen(true)} aria-label="Help for this class"><HelpCircle size={20} aria-hidden="true" /></button>
+          {meta.canModerate && (
+            <button type="button" className="icon-btn sm" onClick={showHands} aria-label={rm.hands.length ? `${rm.hands.length} raised ${rm.hands.length === 1 ? 'hand' : 'hands'}. Show the list` : 'No raised hands'}>
+              <Hand size={19} aria-hidden="true" />{rm.hands.length > 0 && <span className="count-badge" aria-hidden="true">{rm.hands.length}</span>}
+            </button>
+          )}
+          <button type="button" className="icon-btn sm" onClick={() => setHelpOpen(true)} aria-label="Help for this class"><HelpCircle size={19} aria-hidden="true" /></button>
           {meta.isHost && !ended
-            ? <button className="btn btn-primary btn-lg" onClick={endClass}><Square size={16} aria-hidden="true" /> End Class</button>
-            : <button className="btn btn-outline btn-lg" onClick={() => navigate('/classroom')}>{ended ? 'Close' : 'Leave class'}</button>}
+            ? <button type="button" className="btn btn-primary" onClick={endClass}><Square size={15} aria-hidden="true" /> End class</button>
+            : <button type="button" className="btn btn-outline" onClick={() => navigate('/classroom')}>{ended ? 'Close' : 'Leave class'}</button>}
         </div>
       </header>
 
@@ -312,78 +327,66 @@ export default function ClassroomRoom() {
 
       <TabPanel id="live" active={tab === 'live'} idPrefix="room">
         <div className="room-layout">
-          <div className="room-main">
+          <div className="room-main" ref={mainRef}>
             {/* ── Caption stage ─────────────────────────────── */}
-            <section className="stage-card" ref={stageRef} style={{ background: theme.bg, color: theme.fg }} aria-label="Live captions">
+            <section className="stage-card" style={{ background: theme.bg, color: theme.fg }} aria-label="Live captions">
               <div className="stage-head">
-                <span className="stage-title"><span className={`live-dot ${live ? '' : 'off'}`} aria-hidden="true" /> Live Caption <span>(Real-time)</span></span>
+                <span className="stage-title"><span className={`live-dot ${live ? '' : 'off'}`} aria-hidden="true" /> Live captions</span>
+                <div className="stage-chips" aria-live="polite">
+                  <span className={`mini-chip on-dark ${mic.tone}`}><Mic size={13} aria-hidden="true" /> Mic {mic.text.toLowerCase()}</span>
+                  <span className={`mini-chip on-dark ${cam.tone}`}><Camera size={13} aria-hidden="true" /> Camera {cam.text.toLowerCase()}</span>
+                </div>
                 <div className="stage-tools">
-                  <label className="sr-only" htmlFor="stage-lang">Caption language</label>
-                  <select id="stage-lang" className="stage-select" value={prefs.translateTo} onChange={(e) => updatePrefs({ translateTo: e.target.value })}>
-                    <option value="">{langName(room.language)}</option>
-                    {langs.filter((l) => l.code !== room.language).map((l) => <option key={l.code} value={l.name}>Translate: {l.name}</option>)}
-                  </select>
-                  <button className="stage-btn" onClick={fullscreen} aria-label="Toggle full screen"><Maximize2 size={18} aria-hidden="true" /></button>
+                  <span className="stage-lang">
+                    <Languages size={16} aria-hidden="true" />
+                    <label className="sr-only" htmlFor="stage-lang">Caption language</label>
+                    <select id="stage-lang" className="stage-select" value={prefs.translateTo} onChange={(e) => updatePrefs({ translateTo: e.target.value })}>
+                      <option value="">{langName(room.language)}</option>
+                      {langs.filter((l) => l.code !== room.language).map((l) => <option key={l.code} value={l.name}>Translate: {l.name}</option>)}
+                    </select>
+                  </span>
+                  {!isFull && <button type="button" className="stage-btn" onClick={() => setDisplayOpen(true)} aria-label="Caption display settings" title="Text size, colours, font, reading pace"><Settings2 size={18} aria-hidden="true" /></button>}
+                  <button type="button" className="stage-btn" onClick={fullscreen} aria-label={isFull ? 'Exit full screen' : 'Full screen'} title={isFull ? 'Exit full screen' : 'Full screen'}>
+                    {isFull ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+                  </button>
                 </div>
               </div>
-              <div className={`stage-body ${sign.status !== 'idle' && sign.status !== 'error' ? 'with-cam' : ''}`}>
+              <div className="stage-body">
                 <CaptionStage
                   captions={paced.visible} waiting={paced.waiting} interim={rm.interim}
                   draft={speech.listening ? myDraft : ''} draftName={user.username}
                   prefs={prefs} theme={theme} fontCss={FONTS[prefs.font]?.css}
                   keywords={room.keywords} translations={translations} translationKey={translationKey} translationStatus={translationStatus} translating={Boolean(prefs.translateTo)}
-                  canEdit={(c) => meta.canModerate || c.speakerId === user.id} onEdit={onEdit} focusId={focusId}
+                  canEdit={canEditCaption} onEdit={onEdit} focusId={focusId}
                   emptyText={ended ? 'No captions were recorded.' : 'Captions appear here as soon as someone speaks, signs or types.'}
                 />
-                <SignPreview sign={sign} />
               </div>
             </section>
 
-            {/* ── Status strip ──────────────────────────────── */}
-            <section className="status-strip" aria-label="Live status" aria-live="polite">
-              <div className="strip-item"><div><b>Microphone</b><span className={mic.tone}>{mic.text}</span></div></div>
-              <div className="strip-item"><div><b>Sign recognition</b><span className={cam.tone}>{cam.text}</span></div></div>
-              <div className={`strip-item both ${speechOn || signOn ? '' : 'idle'}`}><div><b>{inputs[0]}</b><small>{inputs[1]}</small></div></div>
-            </section>
             {speech.error && <div className="error-text" role="alert" style={{ margin: 0 }}>{speech.error}</div>}
+            {!speech.supported && <p className="notice" style={{ margin: 0 }}>This browser cannot turn speech into text. Type captions below, use sign recognition, or open EchoSign in Chrome or Edge.</p>}
 
             {/* ── Controls ──────────────────────────────────── */}
-            <div className="control-row" role="group" aria-label="Class controls">
-              {!ended && (speech.listening ? (
-                <button className="btn btn-danger-soft" onClick={speech.stop}><MicOff size={18} aria-hidden="true" /> Stop Captioning</button>
-              ) : (
-                <button className="btn btn-primary" disabled={!live || !speech.supported} onClick={() => { setPaused(false); speech.start(); }}><Mic size={18} aria-hidden="true" /> Start Captioning</button>
-              ))}
-              {!ended && (paused ? (
-                <button className="btn btn-primary" onClick={resume}><Play size={18} aria-hidden="true" /> Resume</button>
-              ) : capturing ? (
-                <button className="btn btn-outline" onClick={pause}><Pause size={18} aria-hidden="true" /> Pause Captions</button>
-              ) : null)}
-              {!ended && <button className="btn btn-outline" disabled={!live || !speech.supported} onClick={restart}><RefreshCw size={18} aria-hidden="true" /> Restart</button>}
-              <button className="btn btn-outline" onClick={() => copy(`${window.location.origin}/classroom/${room.code}`, 'Join link copied')}><Share2 size={18} aria-hidden="true" /> Share</button>
-              <button className="btn btn-outline" disabled={!captions.length} onClick={downloadTranscript}><Download size={18} aria-hidden="true" /> Download Transcript</button>
-            </div>
-
-            <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-              {speech.supported ? SPEECH_PRIVACY : 'This browser cannot turn speech into text. Type captions below, use sign recognition, or open EchoSign in Chrome or Edge.'}
-            </p>
-
-            <div className="grid grid-2">
-              <TypePanel live={live} onSend={(t) => rm.sendCaption(t, 'TEXT')} />
-              <div id="hand-panel"><HandPanel hands={rm.hands} userId={user.id} canModerate={meta.canModerate} isHost={meta.isHost} live={live} onRaise={rm.raiseHand} onLower={rm.lowerHand} /></div>
-            </div>
-            <DisplayPanel prefs={prefs} update={updatePrefs} reset={resetPrefs} translationError={prefs.translateTo ? translationError : ''} translationSummary={translationSummary} onRetryTranslation={retryTranslation} />
+            <ControlDock
+              live={live} ended={ended} speech={speech} paused={paused} capturing={capturing} cameraOn={cameraOn}
+              canRaise={!meta.isHost} raised={myHandPosition >= 0} handPosition={myHandPosition}
+              onStartCaptioning={startCaptioning} onPause={pause} onResume={resume} onRestart={restart}
+              onToggleCamera={toggleCamera} onToggleHand={toggleHand}
+              onDownload={downloadTranscript} canDownload={captions.length > 0}
+            />
+            <TypeBar live={live} onSend={sendTyped} />
           </div>
 
           {/* ── Right rail ─────────────────────────────────── */}
           <aside className="room-rail" aria-label="Class details">
-            <ClassOverview participants={rm.participants} captionsActive={rm.captionsActive || speechOn} live={live} />
-            <Participants participants={rm.participants} hands={rm.hands} speakingIds={speakingIds} meId={user.id} onViewAll={meta.canModerate ? () => setTab('students') : undefined} />
+            <PeopleRail
+              participants={rm.participants} hands={rm.hands} speakingKey={speakingKey} meId={user.id}
+              canModerate={meta.canModerate} live={live} captionsActive={rm.captionsActive || speechOn} onLower={rm.lowerHand}
+            />
             <SignCamera
               sign={sign} signMode={signMode} setSignMode={setSignMode} word={word} setWord={setWord}
-              autoSend={autoSend} setAutoSend={setAutoSend} sendWord={sendWord} live={live} paused={paused}
+              autoSend={autoSend} setAutoSend={setAutoSend} sendWord={sendWord} live={live} paused={paused} onOpenGuide={openGuide}
             />
-            <SignGuide sign={sign} signMode={signMode} setSignMode={setSignMode} customGestures={customGestures} canManage={meta.isHost} onSaveGestures={saveGestures} />
           </aside>
         </div>
       </TabPanel>
@@ -405,13 +408,23 @@ export default function ClassroomRoom() {
           onReopened={() => { rm.setRoom((r) => ({ ...r, active: true })); rm.setEnded(false); }} />
       </TabPanel>
 
+      <Modal open={displayOpen} onClose={() => setDisplayOpen(false)} title="Display settings" wide>
+        <DisplayPanel prefs={prefs} update={updatePrefs} reset={resetPrefs} translationError={prefs.translateTo ? translationError : ''} translationSummary={translationSummary} onRetryTranslation={retryTranslation} />
+      </Modal>
+
+      <Modal open={guideOpen} onClose={() => setGuideOpen(false)} title="Sign guide" wide>
+        <SignGuide sign={sign} signMode={signMode} setSignMode={setSignMode} customGestures={customGestures} canManage={meta.isHost} onSaveGestures={saveGestures} />
+      </Modal>
+
       <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Using this class" wide>
         <ul className="plain-list" style={{ marginTop: 12 }}>
           <li><b>Start Captioning</b> turns on your microphone. Words appear for everyone; use <b>Restart</b> if they stop.</li>
           <li><b>Sign recognition</b> uses your camera (video stays on your device). Fingerspell letters or use the supported gestures.</li>
           <li><b>Type a caption</b> or tap a quick phrase if you can’t speak or sign.</li>
-          <li><b>Raise your hand</b> to ask a question; the teacher sees a queue. The bell shows when hands are raised.</li>
-          <li>Change text size, colours, font, reading pace and translation under <b>Caption display</b>.</li>
+          <li><b>Raise hand</b> (next to the microphone button) puts you in the teacher’s queue. The teacher sees the queue under <b>People</b>.</li>
+          <li>Change text size, colours, font and reading pace with the <b>sliders button</b> on the caption box, and pick a translation language beside it.</li>
+          <li><b>Full screen</b> keeps the controls with the captions.</li>
+          <li>{SPEECH_PRIVACY}</li>
           <li>Share the class code <b className="mono">{room.code}</b> so others can join.</li>
         </ul>
       </Modal>

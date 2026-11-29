@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { UserSearch, Video, BarChart3, Bot, Captions, ChevronDown, Download, Hand, History, LibraryBig, LogOut, Menu, Mic, Presentation, Shield, Sparkles, User, Users, WifiOff, X } from 'lucide-react';
 import Logo from './Logo';
+import EchoBot from './EchoBot';
 import ThemeToggle from './ThemeToggle';
 import useOnline from '../hooks/useOnline';
 import usePwaInstall from '../hooks/usePwaInstall';
@@ -103,6 +104,7 @@ export function Frame({ brandTo, badge, nav, extra, promo, subtitle, adminClass,
         {!online && <p className="conn-banner" role="status"><WifiOff size={18} aria-hidden="true" /> You are offline. Live classes need a connection; saved lecture notes are in <Link to="/library" className="link">My lectures</Link>.</p>}
         {children}
       </main>
+      <EchoBot />
     </div>
   );
 }

@@ -59,6 +59,11 @@ export const phrases = {
   random: (p) => request('GET', `/phrases/random${qs(p)}`),
 };
 
+// EchoSign Bot: the floating help chat.
+export const bot = {
+  chat: (d) => request('POST', '/bot/chat', d),
+};
+
 export const conversation = {
   chat: (d) => request('POST', '/conversation/chat', d),
 };

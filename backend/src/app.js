@@ -37,6 +37,7 @@ const peopleRoutes = require('./routes/v1/peopleRoutes');
 const adminRoutes = require('./routes/v1/adminRoutes');
 const languageRoutes = require('./routes/v1/languageRoutes');
 const conversationRoutes = require('./routes/v1/conversationRoutes');
+const botRoutes = require('./routes/v1/botRoutes');
 const phraseRoutes = require('./routes/v1/phraseRoutes');
 const classroomRoutes = require('./routes/v1/classroomRoutes');
 
@@ -161,6 +162,7 @@ app.use(`${API_V1}/people`, peopleRoutes);
 app.use(`${API_V1}/admin`, adminRoutes);
 app.use(`${API_V1}/languages`, languageRoutes);
 app.use(`${API_V1}/conversation`, conversationRoutes);
+app.use(`${API_V1}/bot`, botRoutes);
 app.use(`${API_V1}/phrases`, phraseRoutes);
 app.use(`${API_V1}/classrooms`, classroomRoutes);
 

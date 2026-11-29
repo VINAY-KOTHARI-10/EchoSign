@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   COOLDOWN_MS, GESTURE_MODEL, HOLD_FRAMES, MEDIAPIPE_WASM, MIN_SCORE, gestureById,
 } from '../../../lib/signGestures';
@@ -47,6 +47,7 @@ export default function useSignRecognition({ mode = 'phrases', onGesture, onLett
     let path = []; let shape = { letter: null, at: 0 }; let lastTyped = { letter: null, at: 0 };
     const votes = new VoteWindow();
     let shown = ''; let shownProgress = -1; let handShown = 'none';
+    let draw = null; let drawFor = null; // the drawing helper is made once per canvas, not once per frame
     const show = (cur, prog) => {
       const key = cur ? `${cur.letter || cur.id || ''}|${(cur.unsure || []).join('')}|${cur.confidence ?? ''}` : '';
       if (key !== shown) { shown = key; setCurrent(cur); }
@@ -78,10 +79,11 @@ export default function useSignRecognition({ mode = 'phrases', onGesture, onLett
         if (handNow !== handShown) { handShown = handNow; setHand(handNow); }
 
         if (canvas) {
-          canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+          // Resizing a canvas clears it and is slow, so it is only done when the video size really changes.
+          if (canvas.width !== v.videoWidth || canvas.height !== v.videoHeight) { canvas.width = v.videoWidth; canvas.height = v.videoHeight; draw = null; }
           const ctx = canvas.getContext('2d');
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          const draw = new engine.vision.DrawingUtils(ctx);
+          if (!draw || drawFor !== canvas) { draw = new engine.vision.DrawingUtils(ctx); drawFor = canvas; }
           result.landmarks.forEach((points) => {
             draw.drawConnectors(points, engine.vision.GestureRecognizer.HAND_CONNECTIONS, { color: '#a78bfa', lineWidth: 4 });
             draw.drawLandmarks(points, { color: '#ffffff', fillColor: '#6c3ce9', radius: 4 });
@@ -192,5 +194,6 @@ export default function useSignRecognition({ mode = 'phrases', onGesture, onLett
   // Leaving the page (or React StrictMode's trial unmount) releases the camera, the loop and the model.
   useEffect(() => () => ctrl.destroy(), [ctrl]);
 
-  return { videoRef, canvasRef, vectorRef, pointsRef, status, error, hand, current, progress, start, stop, reject };
+  // One stable object while nothing changed, so the parts of the page that only read it do not redraw for unrelated updates.
+  return useMemo(() => ({ videoRef, canvasRef, vectorRef, pointsRef, status, error, hand, current, progress, start, stop, reject }), [status, error, hand, current, progress, start, stop, reject]);
 }

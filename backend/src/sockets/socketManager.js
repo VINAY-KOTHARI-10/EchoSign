@@ -30,7 +30,7 @@ const { originCallback } = require('../config/cors');
 const { verifyAccessToken } = require('../utils/jwtHelper');
 const { prisma } = require('../config/postgres');
 const logger = require('../utils/logger');
-const { isChatRoom } = require('../config/chatRooms');
+const { canAccessRoom } = require('../config/chatRooms');
 const { MESSAGE_INCLUDE, REACTION_KINDS, groupReactions, shapeMessage } = require('../utils/chatShape');
 const { validReplyTarget } = require('../controllers/chatController');
 const { PresenceRegistry } = require('./presenceRegistry');
@@ -207,16 +207,16 @@ function initSocket(httpServer) {
 
     // ── Community chat ───────────────────────────────────────────────────────
     socket.on('chat:join', async (roomId) => {
-      if (!(await isChatRoom(roomId))) return;
+      if (!(await canAccessRoom(user, roomId))) return;
       socket.join(`room:${roomId}`);
     });
     socket.on('chat:leave', async (roomId) => {
-      if (!(await isChatRoom(roomId))) return;
+      if (!(await canAccessRoom(user, roomId))) return;
       socket.leave(`room:${roomId}`);
     });
     socket.on('chat:message', async (data) => {
       try {
-        if (!isObj(data) || !socket.rooms.has(`room:${data.roomId}`) || !(await isChatRoom(data.roomId))) return;
+        if (!isObj(data) || !socket.rooms.has(`room:${data.roomId}`) || !(await canAccessRoom(user, data.roomId))) return;
         const content = cleanText(data.content, 2000);
         if (!content) return;
         if (!(await allow('chat', user.id))) return socket.emit('chat:error', { message: 'You are sending messages too fast' });
@@ -236,7 +236,7 @@ function initSocket(httpServer) {
       try {
         if (!isObj(data) || typeof data.messageId !== 'string') return;
         const found = await prisma.chatMessage.findUnique({ where: { id: data.messageId }, select: { id: true, roomId: true, userId: true, deletedAt: true } });
-        if (!found || !(await isChatRoom(found.roomId)) || found.userId !== user.id || found.deletedAt) return;
+        if (!found || !(await canAccessRoom(user, found.roomId)) || found.userId !== user.id || found.deletedAt) return;
         await prisma.$transaction([
           prisma.chatAttachment.deleteMany({ where: { messageId: found.id } }),
           prisma.chatMessage.update({ where: { id: found.id }, data: { deletedAt: new Date(), content: '' } }),
@@ -253,7 +253,7 @@ function initSocket(httpServer) {
         if (!isObj(data) || typeof data.messageId !== 'string' || !REACTION_KINDS.includes(data.kind)) return;
         if (!(await allow('chat', user.id))) return;
         const msg = await prisma.chatMessage.findUnique({ where: { id: data.messageId }, select: { id: true, roomId: true, deletedAt: true } });
-        if (!msg || msg.deletedAt || !socket.rooms.has(`room:${msg.roomId}`) || !(await isChatRoom(msg.roomId))) return;
+        if (!msg || msg.deletedAt || !socket.rooms.has(`room:${msg.roomId}`) || !(await canAccessRoom(user, msg.roomId))) return;
         const mine = await prisma.chatReaction.findUnique({ where: { messageId_userId: { messageId: msg.id, userId: user.id } } });
         if (mine && mine.kind === data.kind) await prisma.chatReaction.delete({ where: { id: mine.id } });
         else await prisma.chatReaction.upsert({ where: { messageId_userId: { messageId: msg.id, userId: user.id } }, update: { kind: data.kind }, create: { messageId: msg.id, userId: user.id, kind: data.kind } });

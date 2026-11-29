@@ -18,7 +18,7 @@ function TranslationNote({ status }) {
 }
 
 // The live caption board: keyword highlights, translations, inline corrections, reading-pace queue.
-export default function CaptionStage({
+function CaptionStage({
   captions, interim, draft, prefs, theme, fontCss, keywords, translations, translationKey, translationStatus, translating,
   canEdit, onEdit, focusId, waiting, emptyText, draftName,
 }) {
@@ -29,7 +29,8 @@ export default function CaptionStage({
   const [editing, setEditing] = useState(null); // { id, text }
   const [flashId, setFlashId] = useState(null);
 
-  useEffect(() => { if (stick) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [captions, interim, draft, stick]);
+  // Follow new captions by scrolling the caption box itself. (scrollIntoView also moved the whole page on every word.)
+  useEffect(() => { const el = boxRef.current; if (stick && el) el.scrollTop = el.scrollHeight; }, [captions, interim, draft, stick]);
 
   const onScroll = () => {
     const el = boxRef.current;
@@ -114,3 +115,4 @@ export default function CaptionStage({
   );
 }
 
+export default memo(CaptionStage);

@@ -1,4 +1,4 @@
-import { download, request, qs, upload } from '@/services/client';
+import { download, request, qs, upload } from './client';
 
 export const auth = {
   register: (d) => request('POST', '/auth/register', d),
@@ -57,6 +57,11 @@ export const languages = {
 export const phrases = {
   daily: (p) => request('GET', `/phrases/daily${qs(p)}`),
   random: (p) => request('GET', `/phrases/random${qs(p)}`),
+};
+
+// EchoSign Bot: the floating help chat.
+export const bot = {
+  chat: (d) => request('POST', '/bot/chat', d),
 };
 
 export const conversation = {

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, Delete, Plus, Trash2 } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { BookOpen, Camera, CameraOff, Delete, Eraser, Plus, RotateCcw, Send, Space, Trash2 } from 'lucide-react';
 import { GESTURES } from '../../../lib/signGestures';
 import { GestureIcon } from '../../../components/GestureIcon';
 import { confidenceLabel } from '../../../lib/recognition';
@@ -24,90 +24,73 @@ export function signStatus(sign, paused) {
   return { status: 'off', text: 'Off' };
 }
 
-// The camera preview itself (video + hand overlay + what was detected). It sits on the caption stage.
-// The video and canvas must be rendered exactly once, because the recogniser attaches to them.
-export function SignPreview({ sign }) {
-  const hidden = sign.status === 'idle' || sign.status === 'error';
-  const c = sign.current;
-  return (
-    <div className="cam-inset" hidden={hidden}>
-      <video ref={sign.videoRef} playsInline muted aria-label="Your camera preview (mirrored)" />
-      <canvas ref={sign.canvasRef} aria-hidden="true" />
-      <div className={`detect ${c ? '' : 'idle'}`} aria-hidden="true">
-        <i />
-        <span style={{ flex: 1, minWidth: 0 }}>
-          {sign.status === 'loading' ? 'Loading hand tracking…' : c && c.unsure ? <>Not sure<br /><b>{c.unsure.join(' / ')}</b></> : c ? <>{c.letter ? 'Reading' : 'Sign detected'}<br /><b>{c.letter || c.phrase}</b></> : sign.hand === 'detected' ? 'Hand seen' : 'Show your hand'}
-          {c && <div className="bar"><i style={{ width: `${sign.progress * 100}%`, background: '#4ade80' }} /></div>}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// Camera card: permission / error states, mode switch, start / stop and (for fingerspelling) the word being built.
-export function SignCamera({ sign, signMode, setSignMode, word, setWord, autoSend, setAutoSend, sendWord, live, paused }) {
+// Camera card in the right rail: the live preview (the video and canvas are rendered once, because the recogniser attaches
+// to them), what was detected, the mode switch, and (for fingerspelling) the word being built.
+function SignCameraCard({ sign, signMode, setSignMode, word, setWord, autoSend, setAutoSend, sendWord, live, paused, onOpenGuide }) {
   const running = sign.status === 'running' || sign.status === 'loading';
   const st = signStatus(sign, paused);
+  const c = sign.current;
+  const showVideo = running;
 
   return (
-    <section className="card" aria-labelledby="sign-h">
-      <div className="row between" style={{ marginBottom: 12 }}>
-        <h2 id="sign-h" className="card-title" style={{ marginBottom: 0 }}>Sign to text</h2>
+    <section className="card rail-card sign-card" aria-labelledby="sign-h">
+      <div className="row between">
+        <h2 id="sign-h" className="rail-title"><Camera size={18} aria-hidden="true" /> Sign to text</h2>
         <span aria-live="polite"><StatusBadge status={st.status}>{st.text}</StatusBadge></span>
       </div>
 
-      <div className="pill-group" role="group" aria-label="Sign recognition mode" style={{ marginBottom: 12 }}>
-        <button className={`pill ${signMode === 'letters' ? 'on' : ''}`} aria-pressed={signMode === 'letters'} onClick={() => setSignMode('letters')}>Fingerspell A–Z</button>
-        <button className={`pill ${signMode === 'phrases' ? 'on' : ''}`} aria-pressed={signMode === 'phrases'} onClick={() => setSignMode('phrases')}>Phrase gestures</button>
+      <div className="seg" role="group" aria-label="Sign recognition mode">
+        <button type="button" className={signMode === 'letters' ? 'on' : ''} aria-pressed={signMode === 'letters'} onClick={() => setSignMode('letters')}>Fingerspell A–Z</button>
+        <button type="button" className={signMode === 'phrases' ? 'on' : ''} aria-pressed={signMode === 'phrases'} onClick={() => setSignMode('phrases')}>Phrase gestures</button>
       </div>
 
-      <div className="sign-stage">
-        {sign.status === 'idle' && (
-          <div className="sign-placeholder"><CameraOff size={28} aria-hidden="true" /><b>Camera is off</b>
-            <span>Your video stays on this device. Only the recognised text is shared.</span></div>
+      <div className="sign-view">
+        <video ref={sign.videoRef} playsInline muted aria-label="Your camera preview (mirrored)" hidden={!showVideo} />
+        <canvas ref={sign.canvasRef} aria-hidden="true" hidden={!showVideo} />
+        {!showVideo && (
+          <div className={`sign-empty ${sign.status === 'error' ? 'error' : ''}`} role={sign.status === 'error' ? 'alert' : undefined}>
+            {sign.status === 'error' ? <CameraOff size={26} aria-hidden="true" /> : <Camera size={26} aria-hidden="true" />}
+            <b>{sign.status === 'error' ? 'Camera unavailable' : 'Camera is off'}</b>
+            <span>{sign.status === 'error' ? (sign.error || 'Allow camera access using the icon in your browser’s address bar, then try again.') : 'Your video stays on this device. Only the recognised text is shared.'}</span>
+          </div>
         )}
-        {(sign.status === 'running' || sign.status === 'loading') && (
-          <div className="sign-placeholder ok"><Camera size={28} aria-hidden="true" /><b>{sign.status === 'loading' ? 'Starting the camera…' : 'Camera is on'}</b>
-            <span>Your preview is shown on the caption stage above.</span></div>
-        )}
-        {sign.status === 'error' && (
-          <div className="sign-placeholder error" role="alert"><CameraOff size={28} aria-hidden="true" /><b>Camera unavailable</b>
-            <span>{sign.error || 'Allow camera access using the icon in your browser’s address bar, then try again.'}</span></div>
+        {showVideo && (
+          <div className={`detect ${c ? '' : 'idle'}`} aria-hidden="true">
+            <i />
+            <span>
+              {sign.status === 'loading' ? 'Loading hand tracking…' : c && c.unsure ? <>Not sure: <b>{c.unsure.join(' / ')}</b></> : c ? <>{c.letter ? 'Reading' : 'Sign detected'}: <b>{c.letter || c.phrase}</b></> : sign.hand === 'detected' ? 'Hand seen' : 'Show your hand'}
+              {c && <span className="bar"><i style={{ width: `${sign.progress * 100}%` }} /></span>}
+            </span>
+          </div>
         )}
       </div>
 
-      {sign.status === 'running' && (
-        <dl className="sign-readout" aria-label="What the camera sees">
-          <div><dt>Hand</dt><dd>{sign.hand === 'detected' ? 'Detected' : 'Not visible'}</dd></div>
-          <div><dt>Reading</dt><dd>{sign.current?.unsure ? `Unsure (${sign.current.unsure.join(' or ')})` : sign.current?.letter || sign.current?.phrase || '—'}</dd></div>
-          {sign.current?.letter && sign.current.confidence !== undefined && <div><dt>Confidence</dt><dd>{confidenceLabel(sign.current.confidence)} ({Math.round(sign.current.confidence * 100)}%)</dd></div>}
-        </dl>
-      )}
-      {sign.status === 'running' && signMode === 'letters' && <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>A letter is only added when the camera is sure. If it keeps flickering between two letters it waits for you to hold the shape steadier.</p>}
-
-      <button className={`btn btn-block ${running ? 'btn-outline' : 'btn-primary'}`} style={{ marginTop: 12 }} disabled={!live} onClick={running ? sign.stop : sign.start}>
+      <button type="button" className={`btn btn-block ${running ? 'btn-outline' : 'btn-primary'}`} disabled={!live} onClick={running ? sign.stop : sign.start}>
         {running ? <><CameraOff size={18} aria-hidden="true" /> Stop camera</> : <><Camera size={18} aria-hidden="true" /> {sign.status === 'error' ? 'Try again' : 'Start camera'}</>}
       </button>
 
       {signMode === 'letters' && (
-        <div style={{ marginTop: 14 }}>
+        <div className="spell">
           <div className="field-label" id="spell-label">Word being spelled</div>
           <div className="spell-box" role="status" aria-labelledby="spell-label" aria-live="polite">
             {word ? <span className="mono">{word}</span> : <span className="muted" style={{ fontSize: 14, fontWeight: 500, letterSpacing: 0 }}>Letters you sign appear here</span>}
           </div>
-          <div className="row wrap" style={{ marginTop: 10, gap: 8 }}>
-            <button className="btn btn-outline btn-sm" onClick={() => setWord((w) => `${w} `)} disabled={!word}>Space</button>
-            <button className="btn btn-outline btn-sm" onClick={() => setWord((w) => w.slice(0, -1))} disabled={!word} aria-label="Delete last letter"><Delete size={15} aria-hidden="true" /></button>
-            <button className="btn btn-outline btn-sm" onClick={() => { setWord((w) => w.slice(0, -1)); sign.reject(); }} disabled={!word} title="Remove the last letter and sign it again">Retry letter</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setWord('')} disabled={!word}>Clear</button>
-            <button className="btn btn-primary btn-sm" onClick={sendWord} disabled={!live || !word.trim()}>Accept &amp; send</button>
+          <div className="spell-actions">
+            <button type="button" className="tool" onClick={() => setWord((w) => `${w} `)} disabled={!word}><Space size={16} aria-hidden="true" /> Space</button>
+            <button type="button" className="tool" onClick={() => setWord((w) => w.slice(0, -1))} disabled={!word}><Delete size={16} aria-hidden="true" /> Delete</button>
+            <button type="button" className="tool" onClick={() => { setWord((w) => w.slice(0, -1)); sign.reject(); }} disabled={!word} title="Remove the last letter and sign it again"><RotateCcw size={16} aria-hidden="true" /> Retry</button>
+            <button type="button" className="tool" onClick={() => setWord('')} disabled={!word}><Eraser size={16} aria-hidden="true" /> Clear</button>
           </div>
+          <button type="button" className="btn btn-primary btn-block" onClick={sendWord} disabled={!live || !word.trim()}><Send size={16} aria-hidden="true" /> Accept &amp; send</button>
           <label className="check"><input type="checkbox" checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)} /> Send automatically after a pause</label>
         </div>
       )}
+
+      <button type="button" className="rail-link guide-link" onClick={onOpenGuide}><BookOpen size={15} aria-hidden="true" /> {signMode === 'letters' ? 'ASL alphabet guide' : 'Supported gestures'}</button>
     </section>
   );
 }
+export const SignCamera = memo(SignCameraCard);
 
 // Reference card: which letters / gestures are supported, plus the teacher's recorder for class gestures.
 export function SignGuide({ sign, signMode, setSignMode, customGestures, canManage, onSaveGestures }) {

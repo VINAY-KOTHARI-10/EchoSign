@@ -25,4 +25,17 @@ async function isChatRoom(id) {
   return typeof id === 'string' && (await chatRooms()).some((r) => r.id === id);
 }
 
-module.exports = { chatRooms, isChatRoom, roomIdFor, roomsFor };
+// Who may use a room. Everyone may use General. Students and admins may use every language room. A teacher only gets the
+// rooms of the languages they teach (set in their profile), so each language's room has its own teachers and learners.
+const visibleTo = (rooms, user, teaching) => (user?.role === 'TEACHER' ? rooms.filter((r) => !r.code || (teaching || []).includes(r.code)) : rooms);
+
+async function canAccessRoom(user, id) {
+  if (typeof id !== 'string') return false;
+  const room = (await chatRooms()).find((r) => r.id === id);
+  if (!room) return false;
+  if (!room.code || user?.role !== 'TEACHER') return true;
+  const profile = await prisma.userProfile.findUnique({ where: { userId: user.id }, select: { teachingLanguages: true } });
+  return (profile?.teachingLanguages || []).includes(room.code);
+}
+
+module.exports = { chatRooms, isChatRoom, canAccessRoom, visibleTo, roomIdFor, roomsFor };
