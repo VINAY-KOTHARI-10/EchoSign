@@ -59,6 +59,16 @@ export default function AuthForm({ mode, locale, next, dict }) {
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="next" value={next || ''} />
 
+      {!isRegister && (
+        <div className="field">
+          <label htmlFor="role">{dict.auth.signInAs}</label>
+          <select id="role" name="role" className="select" defaultValue="STUDENT">
+            <option value="STUDENT">{dict.auth.roleStudent}</option>
+            <option value="TEACHER">{dict.auth.roleTeacher}</option>
+            <option value="ADMIN">{dict.auth.roleAdmin}</option>
+          </select>
+        </div>
+      )}
       <div className="field">
         <label htmlFor="email">{dict.auth.email}</label>
         <div className="input-wrap"><Mail className="lead" size={18} aria-hidden="true" /><input id="email" name="email" type="email" className="input has-icon" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@school.edu" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'email-err' : undefined} /></div>

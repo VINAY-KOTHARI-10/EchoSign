@@ -93,7 +93,7 @@ export default function Auth({ mode }) {
   const { establishSession } = useAuth();
   const isRegister = mode === 'register';
   const { state } = useLocation(); // carries `from` so login <-> register keeps the return path
-  const [form, setForm] = useState({ email: '', username: '', password: '' });
+  const [form, setForm] = useState({ email: '', username: '', password: '', role: 'STUDENT' }); // role: who the person signs in as (sign-in only)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -119,7 +119,7 @@ export default function Auth({ mode }) {
     try {
       const res = isRegister
         ? await api.auth.register(form)
-        : await api.auth.login({ email: form.email, password: form.password });
+        : await api.auth.login({ email: form.email, password: form.password, role: form.role });
       if (res.requiresOtp) {
         setOtp({ preAuthToken: res.preAuthToken, maskedEmail: res.maskedEmail, emailSent: res.emailSent !== false });
       } else {
@@ -141,6 +141,16 @@ export default function Auth({ mode }) {
             {isRegister ? 'Start captioning your classroom today.' : 'Sign in to continue to your classroom.'}
           </p>
 
+          {!isRegister && (
+            <div className="field">
+              <label htmlFor="role">Sign in as</label>
+              <select id="role" className="select" value={form.role} onChange={set('role')}>
+                <option value="STUDENT">Student</option>
+                <option value="TEACHER">Teacher</option>
+                <option value="ADMIN">Admin</option>
+              </select>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="email">Email</label>
             <div className="input-wrap"><Mail className="lead" size={18} aria-hidden="true" /><input id="email" className="input has-icon" type="email" required autoComplete="email" value={form.email} onChange={set('email')} placeholder="you@school.edu" aria-invalid={Boolean(fieldErrs.email || error)} aria-describedby={fieldErrs.email ? 'email-err' : error ? 'form-error' : undefined} /></div>

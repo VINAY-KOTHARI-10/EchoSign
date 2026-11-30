@@ -149,7 +149,11 @@
     "passwordsMatch": "Passwords match.",
     "passwordsDiffer": "The two passwords do not match yet.",
     "mismatch": "The two passwords do not match.",
-    "weakPassword": "Please choose a stronger password: see the checklist under the password box."
+    "weakPassword": "Please choose a stronger password: see the checklist under the password box.",
+    "signInAs": "Sign in as",
+    "roleStudent": "Student",
+    "roleTeacher": "Teacher",
+    "roleAdmin": "Admin"
   },
   "dashboard": {
     "title": "Dashboard",

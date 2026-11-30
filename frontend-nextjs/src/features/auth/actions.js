@@ -50,9 +50,11 @@ async function startAuth(path, input, formData) {
 
 export async function loginAction(_prev, formData) {
   const input = { email: formData.get('email') ?? '', password: formData.get('password') ?? '' };
+  const chosen = String(formData.get('role') ?? 'STUDENT');
+  const role = ['STUDENT', 'TEACHER', 'ADMIN'].includes(chosen) ? chosen : 'STUDENT'; // who the person signs in as (the account's real role still decides)
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return { errors: fieldErrors(parsed), values: { email: input.email } };
-  return startAuth('/auth/login', parsed.data, formData);
+  return startAuth('/auth/login', { ...parsed.data, role }, formData);
 }
 
 export async function registerAction(_prev, formData) {

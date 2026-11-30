@@ -44,6 +44,7 @@ router.post('/login',
   [
     body('email').isEmail().normalizeEmail(),
     body('password').notEmpty(),
+    body('role').optional().isIn(['STUDENT', 'TEACHER', 'ADMIN']).withMessage('Choose Student, Teacher or Admin'),
   ],
   login
 );

@@ -192,6 +192,11 @@ const register = async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/auth/login
 // ─────────────────────────────────────────────────────────────────────────────
+// The sign-in screen lets people say who they are signing in as. The account's real role always decides, so this only stops a mix-up
+// (for example a student choosing Admin) with a clear message. It never gives anyone a role.
+const SIGN_IN_ROLE = { USER: 'STUDENT', MODERATOR: 'STUDENT', TEACHER: 'TEACHER', ADMIN: 'ADMIN' };
+const SIGN_IN_LABEL = { STUDENT: 'a student', TEACHER: 'a teacher', ADMIN: 'an admin' };
+
 const login = async (req, res, next) => {
   try {
     const errors = validationResult(req);
@@ -199,7 +204,7 @@ const login = async (req, res, next) => {
       return res.status(400).json({ success: false, details: errors.array() });
     }
 
-    const { email, password } = req.body;
+    const { email, password, role: chosenRole } = req.body;
 
     const user = await prisma.user.findUnique({
       where: { email },
@@ -214,6 +219,12 @@ const login = async (req, res, next) => {
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) {
       throw new AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+    }
+
+    // Only after the password is right (so this cannot be used to find out which emails exist).
+    const actualRole = SIGN_IN_ROLE[user.role] || 'STUDENT';
+    if (chosenRole && chosenRole !== actualRole) {
+      throw new AppError(`This account is ${SIGN_IN_LABEL[actualRole]}, not ${SIGN_IN_LABEL[chosenRole]}. Choose “${actualRole.charAt(0) + actualRole.slice(1).toLowerCase()}” to sign in.`, 403, 'ROLE_MISMATCH');
     }
 
     // ── Check if email is verified ──────────────────────────────────────────────

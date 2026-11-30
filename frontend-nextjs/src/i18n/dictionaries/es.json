@@ -149,7 +149,11 @@
     "passwordsMatch": "Las contraseñas coinciden.",
     "passwordsDiffer": "Las dos contraseñas aún no coinciden.",
     "mismatch": "Las dos contraseñas no coinciden.",
-    "weakPassword": "Elige una contraseña más fuerte: mira la lista bajo el campo."
+    "weakPassword": "Elige una contraseña más fuerte: mira la lista bajo el campo.",
+    "signInAs": "Iniciar sesión como",
+    "roleStudent": "Estudiante",
+    "roleTeacher": "Profesor",
+    "roleAdmin": "Administrador"
   },
   "dashboard": {
     "title": "Panel",
