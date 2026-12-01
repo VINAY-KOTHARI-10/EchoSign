@@ -1167,3 +1167,83 @@ h2, h3, h4 { font-weight: 600; }
 .cam-tile figcaption small { font-size: 12px; font-weight: 800; color: #86efac; }
 .cam-note { margin: 0; display: flex; align-items: center; gap: 4px; font-size: 11px; opacity: 0.75; }
 .share-card .btn { min-height: 42px; border-radius: 12px; }
+/* Between 1100px and 1280px the older rule turned the side column into two squeezed columns; keep it one column. */
+@media (min-width: 1101px) and (max-width: 1280px) { .room-rail { display: flex; flex-direction: column; } }
+
+/* ── Lighter type and roomier spacing ────────────────────────────────────────────────────────────
+   The base styles used the two heaviest weights (700 and 800) almost everywhere and a near-black ink, so pages looked
+   dark and bold, and cards, rows and buttons sat close together. This block, loaded last, softens the weights and the ink
+   and gives every shared piece more room. Dark mode and high contrast keep their own colours. */
+:root:not([data-contrast='high']):not([data-theme='dark']) { --ink: #2c2f4f; --muted: #66698a; }
+:root { --gap: 24px; --card-pad: 28px; --section-gap: 32px; }
+
+body { line-height: 1.6; }
+p, li, dd { line-height: 1.6; }
+h1, h2, h3, h4 { line-height: 1.3; }
+b, strong { font-weight: 600; }
+
+/* Weights: 600 for titles and buttons, 500 for labels, chips and menu items; big figures stay 700. */
+.page-head h1, .hero h1, .section h2, .card-title, .rail-title, .phrase-text, .logo, .eyebrow, .brand-row .logo,
+.dialog h2, .promo b, th, .table th { font-weight: 600; }
+.stat .num, .score-ring, .figures dd, .num { font-weight: 700; }
+.btn, .tab, .tabs-pill .tab { font-weight: 600; }
+.nav-item, .field label, .field-label, label, .pill, .chip, .badge, .code-pill, .mini-chip, .pill-live, .role-badge,
+.admin-badge, .error-text, .hint.err, .hint.okc, .pw-rules li.ok, .caption-who, .part-name { font-weight: 500; }
+.nav-item.active, .tabs-pill .tab[aria-selected='true'], .pill.on { font-weight: 600; }
+.avatar, .rank, .part-avatar { font-weight: 600; }
+
+/* Space between and inside things */
+.main { padding: 40px 48px 96px; }
+.main:has(.room-layout) { padding-inline: 36px; }
+.main:has(.wa), .main:has(.ai-chat) { padding-top: 28px; padding-bottom: 72px; }
+.page-head { margin-bottom: 32px; }
+.page-head .subtitle { margin-top: 8px; line-height: 1.55; }
+.card-title, .rail-title { margin-bottom: 18px; }
+.rail-title { margin-bottom: 0; }
+.card + .card, .card + section { margin-top: 0; }
+.grid, .stack { gap: var(--gap); }
+
+.field { margin-bottom: 20px; }
+.field label, .field-label { margin-bottom: 8px; }
+.input, .select, .textarea { min-height: 48px; padding-inline: 16px; }
+.textarea { padding-block: 12px; line-height: 1.55; }
+.btn { min-height: 46px; padding: 11px 22px; }
+.btn-sm { min-height: 38px; padding: 8px 16px; }
+.btn-lg { min-height: 52px; padding: 13px 28px; }
+.pill { padding: 9px 18px; }
+.chip, .badge { padding: 5px 12px; }
+.pill-group { gap: 10px; }
+
+.table th { padding: 14px 18px; }
+.table td { padding: 18px; }
+.toolbar { gap: 14px; margin-bottom: 22px; }
+.tabs { gap: 8px; }
+.tabs-pill { gap: 12px; }
+.list-rows .row, .list-rows li { padding-block: 14px; }
+.kv, .figures { row-gap: 14px; }
+.dialog-body { padding: 28px; }
+.dialog-actions { padding: 16px 28px 24px; }
+.notice, .conn-banner { padding: 14px 18px; line-height: 1.55; }
+
+/* Menu: more air between items on windows that are tall enough; short windows keep the compact menu so it still fits. */
+@media (min-width: 961px) and (min-height: 861px) {
+  .nav-item { min-height: 48px; padding: 12px 16px; }
+  .sidebar nav { gap: 6px; }
+}
+@media (min-width: 961px) and (min-height: 761px) and (max-height: 860px) {
+  .nav-item { min-height: 44px; padding: 10px 14px; }
+}
+.select { padding-right: 40px; }
+.toolbar .search { flex: 1 1 280px; min-width: 240px; }
+.toolbar .search .input { min-width: 0; }
+.toolbar .select { min-width: 170px; text-overflow: ellipsis; }
+.toolbar .select { min-width: 150px; width: auto; flex: 0 0 auto; }
+.toolbar .search { flex: 1 1 220px; min-width: 200px; }
+/* Directory filters: one tidy row (search grows, the four menus share the rest). */
+.people-filters .toolbar { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(4, minmax(130px, 1fr)); gap: 14px; align-items: center; }
+.people-filters .toolbar .search, .people-filters .toolbar .select { width: 100%; min-width: 0; flex: none; }
+.people-filters .toolbar .select { padding-right: 36px; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .people-filters .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .people-filters .toolbar .search { grid-column: 1 / -1; } }
+.people-filters .toolbar { grid-template-columns: minmax(230px, 1.5fr) repeat(4, minmax(140px, 1fr)); gap: 12px; }
+.people-filters .toolbar .input, .people-filters .toolbar .select { font-size: 14.5px; padding-inline: 12px; }
+.people-filters .toolbar .search .input { padding-left: 38px; }
