@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+models/
+data/*
+!data/.gitkeep
+!data/README.md
+*.wav
+*.mp3
+*.flac

@@ -1,0 +1,10 @@
+torch>=2.2
+transformers>=4.40
+datasets>=2.19
+accelerate>=0.30
+evaluate>=0.4
+jiwer>=3.0
+soundfile>=0.12
+librosa>=0.10
+sounddevice>=0.4
+numpy>=1.26
