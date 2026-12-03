@@ -120,7 +120,7 @@ export default function ClassroomHub() {
                 <input id="when" className="input" type="datetime-local" value={form.scheduledAt} onChange={(e) => setForm((f) => ({ ...f, scheduledAt: e.target.value }))} />
               </div>
             </div>
-            <p className="muted form-hint">You get a 6-character class code to share with your students.</p>
+            <p className="muted form-hint">You get a 6-character class code to share with your students. You can run one class at a time, so end your ongoing class first, and keep scheduled classes at least an hour apart.</p>
             <button className="btn btn-primary btn-lg btn-block" disabled={busy}><Plus size={18} aria-hidden="true" /> {busy ? 'Creating…' : 'Create class'}</button>
           </form>
         )}

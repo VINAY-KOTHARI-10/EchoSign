@@ -321,6 +321,13 @@ function initSocket(httpServer) {
           return reply({ ok: false, error: 'This class has not started yet.', code: 'NOT_STARTED', startsAt: new Date(classroom.scheduledAt).toISOString() });
         }
 
+        // A teacher runs one class at a time: opening a second one while the first still has them in it is refused.
+        if (classroom.hostId === user.id && !socket.joinedClasses.has(code)) {
+          const others = await prisma.classroom.findMany({ where: { hostId: user.id, active: true, id: { not: classroom.id } }, select: { id: true, title: true } });
+          const live = others.find((o) => registry.users(o.id).some((p) => p.userId === user.id));
+          if (live) return reply({ ok: false, error: `"${live.title}" is still ongoing. End it before starting another class.`, code: 'CLASS_ONGOING' });
+        }
+
         const already = socket.joinedClasses.has(code);
         socket.join(`class:${classroom.id}`);
         socket.joinedClasses.set(code, classroom);

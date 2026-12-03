@@ -10,6 +10,7 @@ const { chatJSON, MODEL } = require('../utils/groq');
 const logger = require('../utils/logger');
 const { can, canInClass, classRoleFor } = require('../config/permissions');
 const { mustWait } = require('../utils/classTiming');
+const { assertNoConflict } = require('../utils/classConflicts');
 const audit = require('../Services/auditService');
 const codeGuess = require('../utils/codeGuess');
 const { summarizeLecture, askLecture } = require('../utils/lectureAi');
@@ -109,6 +110,8 @@ const createClassroom = async (req, res, next) => {
     const scheduledAt = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
     if (scheduledAt && Number.isNaN(scheduledAt.getTime())) throw new AppError('Invalid schedule time', 400);
 
+    await assertNoConflict(prisma, req.user.id, scheduledAt); // one class at a time: end the ongoing one, or pick a free slot
+
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const classroom = await prisma.classroom.create({
@@ -187,6 +190,7 @@ const updateClassroom = async (req, res, next) => {
     if (req.body.scheduledAt !== undefined) {
       const d = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
       if (d && Number.isNaN(d.getTime())) throw new AppError('Invalid schedule time', 400);
+      if (classroom.active) await assertNoConflict(prisma, classroom.hostId, d, classroom.id); // no two classes at once, no overlapping slots
       data.scheduledAt = d;
     }
     if (req.body.customGestures !== undefined) data.customGestures = cleanGestures(req.body.customGestures);
@@ -370,6 +374,7 @@ const reopenClassroom = async (req, res, next) => {
   try {
     const classroom = await findByCode(req.params.code, req.user);
     if (!canInClass(await roleOf(classroom, req.user), 'class.settings')) throw new AppError('Only the host can reopen this classroom', 403);
+    if (!classroom.active) await assertNoConflict(prisma, classroom.hostId, null, classroom.id); // reopening starts it now
     const updated = await prisma.classroom.update({
       where: { id: classroom.id }, data: { active: true, endedAt: null, scheduledAt: null }, include,
     });
