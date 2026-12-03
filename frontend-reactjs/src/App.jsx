@@ -34,6 +34,7 @@ const Progress = lazy(() => import('./features/progress/pages/Progress'));
 const Library = lazy(() => import('./features/library/pages/Library'));
 const LectureNotes = lazy(() => import('./features/library/pages/LectureNotes'));
 const TeacherDashboard = lazy(() => import('./features/classroom/pages/TeacherDashboard'));
+const Schedule = lazy(() => import('./features/classroom/pages/Schedule'));
 const Access = lazy(() => import('./features/account/pages/Access'));
 const AdminAudit = lazy(() => import('./features/admin/pages/Audit'));
 
@@ -58,6 +59,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route path="/classroom" element={<ClassroomHub />} />
           <Route path="/classroom/:code" element={<ClassroomRoom />} />
+          <Route path="/schedule" element={<Schedule />} />
           <Route path="/signs" element={<Signs />} />
           <Route path="/meet" element={<Meet />} />
           <Route path="/dashboard" element={<Practice />} />

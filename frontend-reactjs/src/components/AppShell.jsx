@@ -2,7 +2,7 @@
 import { useUiStore } from '../store/uiStore';
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { UserSearch, Video, BarChart3, Bot, Captions, ChevronDown, Download, Hand, History, LibraryBig, LogOut, Menu, Mic, Presentation, Shield, Sparkles, User, Users, WifiOff, X } from 'lucide-react';
+import { CalendarDays, UserSearch, Video, BarChart3, Bot, Captions, ChevronDown, Download, Hand, History, LibraryBig, LogOut, Menu, Mic, Presentation, Shield, Sparkles, User, Users, WifiOff, X } from 'lucide-react';
 import Logo from './Logo';
 import EchoBot from './EchoBot';
 import ClassStartAlert from './ClassStartAlert';
@@ -15,6 +15,7 @@ import { roleLabel } from '../lib';
 // Everyone sees these. Teachers and admins also get the Teacher dashboard (see AppShell below).
 const links = [
   { to: '/classroom', label: 'Classroom', icon: Captions },
+  { to: '/schedule', label: 'Schedule', icon: CalendarDays },
   { to: '/library', label: 'My lectures', icon: LibraryBig },
   { to: '/signs', label: 'Sign Lab', icon: Hand },
   { to: '/meet', label: 'Sign Meet', icon: Video },
