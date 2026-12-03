@@ -37,6 +37,7 @@ const { PresenceRegistry } = require('./presenceRegistry');
 const codeGuess = require('../utils/codeGuess');
 const { canInClass, classRoleFor } = require('../config/permissions');
 const { mustWait } = require('../utils/classTiming');
+const classStart = require('../utils/classStartAlerts');
 const { MeetRooms, attachMeet, iceServersFromEnv } = require('./meetManager');
 
 const CAPTION_SOURCES = ['SPEECH', 'SIGN', 'TEXT'];
@@ -160,13 +161,17 @@ function initSocket(httpServer) {
     });
   }, 60 * 1000);
   flushTimer.unref();
-  httpServer.on('close', () => { clearInterval(flushTimer); timers.forEach(clearTimeout); });
+  // Scheduled classes: alert students when the start time arrives, even if the teacher has not opened the room yet.
+  const startTimer = setInterval(() => { classStart.announceDue(io, prisma, logger).catch((err) => logger.warn(`class start check failed: ${err.message}`)); }, 30 * 1000);
+  startTimer.unref();
+  httpServer.on('close', () => { clearInterval(flushTimer); clearInterval(startTimer); timers.forEach(clearTimeout); });
 
   // REST handlers call this when the host ends a class: count the remaining time and release everyone.
   io.finalizeClass = async (classroomId) => {
     // Wait for the writes: when the host's "end class" request returns, attendance is already final.
     await Promise.all(registry.end(classroomId).map(({ userId, seconds }) => addSeconds(classroomId, userId, seconds, { lastLeftAt: new Date() })));
     handQueues.delete(classroomId);
+    classStart.forget(classroomId);
     const sockets = await io.in(`class:${classroomId}`).fetchSockets();
     sockets.forEach((s) => { s.leave(`class:${classroomId}`); if (s.joinedClasses) [...s.joinedClasses].forEach(([code, c]) => { if (c.id === classroomId) s.joinedClasses.delete(code); }); });
   };
@@ -350,6 +355,11 @@ function initSocket(httpServer) {
             });
             if (missed.length > MAX_MISSED) { resync = true; missed = []; }
           }
+        }
+
+        // The teacher opening the class tells the students who have attended their classes before (once per live class).
+        if (first && !already && classroom.hostId === user.id) {
+          classStart.announceStart(io, prisma, classroom, user.username).catch((err) => logger.warn(`class start alert failed: ${err.message}`));
         }
 
         scheduleRoomUpdate(classroom);

@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { UserSearch, Video, BarChart3, Bot, Captions, ChevronDown, Download, Hand, History, LibraryBig, LogOut, Menu, Mic, Presentation, Shield, Sparkles, User, Users, WifiOff, X } from 'lucide-react';
 import Logo from './Logo';
 import EchoBot from './EchoBot';
+import ClassStartAlert from './ClassStartAlert';
 import ThemeToggle from './ThemeToggle';
 import useOnline from '../hooks/useOnline';
 import usePwaInstall from '../hooks/usePwaInstall';
@@ -129,6 +130,7 @@ export default function AppShell() {
       extra={isAdmin && <NavLink to="/admin" className="nav-item"><Shield size={19} aria-hidden="true" /> Admin panel</NavLink>}
       onLogout={async () => { await logout(); navigate('/'); }}
     >
+      <ClassStartAlert />
       <Outlet />
     </Frame>
   );
